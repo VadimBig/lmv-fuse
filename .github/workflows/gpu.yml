@@ -1,0 +1,58 @@
+name: GPU Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lmv_fuse/**'
+      - 'scripts/train_gpu.py'
+      - 'tests/test_gpu.py'
+      - '.github/workflows/gpu.yml'
+
+jobs:
+  test-gpu:
+    name: GPU unit tests
+    # To use this workflow, add a self-hosted runner with labels [self-hosted, gpu]
+    # to your repo at https://github.com/<you>/lmv-fuse/settings/actions/runners
+    runs-on: [self-hosted, gpu]
+    # Fall back to a no-op if no self-hosted runner is available
+    continue-on-error: true
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify CUDA visible
+        run: nvidia-smi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+          pip install -e .
+
+      - name: Check CUDA available in torch
+        run: |
+          python -c "import torch; print('CUDA available:', torch.cuda.is_available()); \
+                     print('Device count:', torch.cuda.device_count()); \
+                     assert torch.cuda.is_available(), 'CUDA not detected by torch'"
+
+      - name: Run GPU tests
+        run: pytest tests/test_gpu.py -v --tb=short
+
+      - name: Run complexity sweep on GPU
+        run: |
+          python scripts/complexity_sweep.py \
+              --n 800 --d 128 --r_v 4 \
+              --Ks 2 4 8 16 --repeat 10 --warmup 3 --cuda
+
+      - name: GPU training dry-run
+        run: |
+          python scripts/train_gpu.py --dry-run --use-amp

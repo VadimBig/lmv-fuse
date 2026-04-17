@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  # -------------------------------------------------------------------------
+  # Lint and format check
+  # -------------------------------------------------------------------------
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ruff
+        run: pip install ruff
+
+      - name: Run ruff
+        run: ruff check lmv_fuse tests
+
+  # -------------------------------------------------------------------------
+  # Unit tests on multiple Python versions (CPU only)
+  # -------------------------------------------------------------------------
+  test-cpu:
+    name: Test CPU — py${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+          pip install -e .
+
+      - name: Run unit tests (skip GPU tests)
+        run: pytest tests/ -v -m "not gpu" --tb=short
+
+      - name: Run legacy test runners
+        # Verify scripts work with the direct python entry points too
+        run: |
+          python tests/test_lmv_fuse.py
+          python tests/test_tlb.py
+          python tests/test_ground_plane.py
+          python tests/test_detection_head.py
+
+      - name: End-to-end dry run
+        run: python scripts/train_end_to_end.py --dry-run
+
+  # -------------------------------------------------------------------------
+  # Script self-tests (smoke tests for key user-facing scripts)
+  # -------------------------------------------------------------------------
+  test-scripts:
+    name: Script self-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: lmv_mvdetr_wrapper
+        run: python scripts/lmv_mvdetr_wrapper.py
+
+      - name: wildtrack_loader import
+        run: python scripts/wildtrack_loader.py
+
+      - name: synth_industrial_loader import
+        run: python scripts/synth_industrial_loader.py
+
+      - name: GPU trainer CPU fallback
+        run: python scripts/train_gpu.py --dry-run --cpu
+
+  # -------------------------------------------------------------------------
+  # Ablation suite (runs under ~5 min on GitHub runners)
+  # -------------------------------------------------------------------------
+  test-ablations:
+    name: Ablation suite
+    runs-on: ubuntu-latest
+    # Skip on PRs to save CI budget; run on pushes to main/develop.
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Run all ablations
+        working-directory: scripts/ablations
+        run: bash run_all_ablations.sh
+
+      - name: Upload ablation results
+        uses: actions/upload-artifact@v4
+        with:
+          name: ablation-results
+          path: scripts/ablations/ablation_*_results.json
+
+  # -------------------------------------------------------------------------
+  # Package build check (sdist + wheel)
+  # -------------------------------------------------------------------------
+  build:
+    name: Package build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build tools
+        run: pip install --upgrade pip build
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Check dist contents
+        run: ls -la dist/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/

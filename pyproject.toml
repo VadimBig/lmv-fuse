@@ -1,0 +1,110 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lmv-fuse"
+version = "0.1.0"
+description = "Linear-complexity multi-camera feature fusion for distributed industrial monitoring"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [
+    {name = "Vadim Bikbulatov", email = "vbikbulatov@anb.lan"},
+]
+keywords = [
+    "multi-view detection",
+    "multi-camera fusion",
+    "linear attention",
+    "distributed sensor fusion",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "torch>=2.0",
+    "numpy>=1.20",
+    "pillow>=9.0",
+]
+
+[project.optional-dependencies]
+full = [
+    "torchvision>=0.15",
+    "matplotlib>=3.5",
+    "tqdm>=4.60",
+    "tensorboard>=2.10",
+]
+gpu = [
+    "torchvision>=0.15",
+]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "black>=23.0",
+    "ruff>=0.1.0",
+    "mypy>=1.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/VadimBig/lmv-fuse"
+Repository = "https://github.com/VadimBig/lmv-fuse"
+
+[tool.setuptools.packages.find]
+include = ["lmv_fuse*"]
+exclude = ["tests*", "scripts*", "docs*"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+addopts = "-ra -q --strict-markers"
+markers = [
+    "gpu: marks tests that require a GPU (deselect with '-m \"not gpu\"')",
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B"]
+ignore = [
+    "E501",   # line too long (handled by black)
+    "E741",   # ambiguous variable names (l, I, O) — fine in math code
+    "N803",   # argument name should be lowercase (we use K, F etc. per paper)
+    "N806",   # variable name should be lowercase (same reason)
+    "N812",   # import `F` for functional is PyTorch convention
+    "B007",   # unused loop variable (common in research code)
+    "UP035",  # deprecated typing imports (false positive on recent typings)
+    "UP006",  # prefer tuple over Tuple — keep Tuple for 3.9 compat
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "F841",   # unused local variables (often intentional in test setup)
+    "E402",   # module import not at top of file (sys.path hacks)
+]
+"scripts/**/*.py" = [
+    "F841",
+    "E402",
+    "F401",   # unused imports (some scripts import for side effects)
+]
+
+[tool.black]
+line-length = 100
+target-version = ["py39", "py310", "py311"]
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = false
+warn_unused_configs = true
+no_implicit_optional = true
+ignore_missing_imports = true
